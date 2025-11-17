@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Smart Blind Assistant</title>
+    <style>
+        body { 
+            font-family: Arial; 
+            margin: 20px; 
+            background: #f0f0f0; 
+        }
+        .container { 
+            max-width: 1200px; 
+            margin: 0 auto; 
+            background: white; 
+            padding: 20px; 
+            border-radius: 10px; 
+            text-align: center; /* Center everything */
+        }
+        .video-container { 
+            background: black; 
+            border-radius: 5px; 
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: center; /* Center the video */
+            align-items: center;
+            padding: 10px;
+        }
+        #video-feed { 
+            width: 100%; 
+            max-width: 640px; 
+            height: 480px;
+            display: block; /* Remove extra space below image */
+        }
+        .controls { 
+            margin: 20px 0; 
+            display: flex;
+            justify-content: center; /* Center buttons */
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .btn { 
+            padding: 10px 20px; 
+            margin: 5px; 
+            border: none; 
+            border-radius: 5px; 
+            cursor: pointer; 
+            font-size: 16px; 
+        }
+        .btn-start { background: #27ae60; color: white; }
+        .btn-stop { background: #e74c3c; color: white; }
+        .btn-voice { background: #3498db; color: white; }
+        .btn-test { background: #9b59b6; color: white; }
+        .btn-alert { background: #e67e22; color: white; }
+        .detection-item { 
+            background: #ecf0f1; 
+            margin: 10px 0; 
+            padding: 15px; 
+            border-radius: 5px; 
+            text-align: left; /* Keep detection text left-aligned */
+        }
+        .status { 
+            background: #34495e; 
+            color: white; 
+            padding: 10px; 
+            border-radius: 5px; 
+            margin: 10px 0; 
+        }
+        
+        /* Responsive design for smaller screens */
+        @media (max-width: 768px) {
+            .container {
+                padding: 15px;
+            }
+            #video-feed {
+                max-width: 100%;
+                height: auto; /* Maintain aspect ratio */
+            }
+            .controls {
+                flex-direction: column;
+                align-items: center;
+            }
+            .btn {
+                width: 100%;
+                max-width: 300px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            body {
+                margin: 10px;
+            }
+            #video-feed {
+                height: 300px; /* Smaller height for mobile */
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧑‍🦯 Smart Blind Navigation Assistant</h1>
+        
+        <div class="video-container">
+            <img src="{{ url_for('video_feed') }}" id="video-feed" alt="Camera Feed">
+        </div>
+        
+        <div class="controls">
+            <button class="btn btn-start" onclick="startDetection()">▶ Start Detection</button>
+            <button class="btn btn-stop" onclick="stopDetection()">⏹ Stop Detection</button>
+            <button class="btn btn-voice" onclick="toggleVoice()">🔊 Toggle Voice</button>
+            <button class="btn btn-test" onclick="testVoice()">🎤 Test Voice</button>
+            <button class="btn btn-alert" onclick="forceAlert()">📢 Force Alert</button>
+        </div>
+        
+        <div class="status">
+            <strong>Status:</strong>
+            <span id="camera-status">🔴 Camera: Stopped</span> |
+            <span id="detection-status">🔴 Detection: Stopped</span> |
+            <span id="voice-status">🔴 Voice: Disabled</span>
+        </div>
+        
+        <div id="detections-list">
+            <div class="detection-item">
+                <p>Waiting for detection to start...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function startDetection() {
+            fetch('/start_detection', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => {
+                    alert(data.message);
+                    if (data.success) {
+                        setInterval(updateDetections, 1000);
+                        setInterval(updateStatus, 2000);
+                    }
+                });
+        }
+        
+        function stopDetection() {
+            fetch('/stop_detection', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => alert(data.message));
+        }
+        
+        function toggleVoice() {
+            fetch('/toggle_voice', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => updateStatus());
+        }
+        
+        function testVoice() {
+            fetch('/test_voice', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => alert(data.message));
+        }
+        
+        function forceAlert() {
+            fetch('/force_alert', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => alert(data.message));
+        }
+        
+        function updateDetections() {
+            fetch('/get_detections')
+                .then(r => r.json())
+                .then(data => {
+                    const list = document.getElementById('detections-list');
+                    if (data.detections.length === 0) {
+                        list.innerHTML = '<div class="detection-item"><p>No objects detected</p></div>';
+                    } else {
+                        list.innerHTML = data.detections.map(d => {
+                            // Determine what voice alert would be generated
+                            let alertMessage = '';
+                            let alertColor = '#e74c3c';
+                            
+                            if (d.confidence > 0.6) {
+                                if (d.class_name === 'person') {
+                                    alertMessage = `"${d.position === 'ahead' ? 'Person ahead' : 'Person on ' + d.position}"`;
+                                    alertColor = '#e74c3c'; // Red for person
+                                } else if (['car', 'truck', 'bus', 'motorcycle', 'bicycle'].includes(d.class_name)) {
+                                    alertMessage = `"${d.position === 'ahead' ? 'Vehicle ahead' : 'Vehicle on ' + d.position}"`;
+                                    alertColor = '#e67e22'; // Orange for vehicles
+                                } else if (['chair', 'couch', 'bed', 'dining table', 'bench'].includes(d.class_name)) {
+                                    alertMessage = `"${d.position === 'ahead' ? 'Furniture ahead' : 'Furniture on ' + d.position}"`;
+                                    alertColor = '#f39c12'; // Yellow for furniture
+                                } else {
+                                    alertMessage = `"${d.position === 'ahead' ? 'Object ahead' : 'Object on ' + d.position}"`;
+                                    alertColor = '#3498db'; // Blue for other objects
+                                }
+                            }
+                            
+                            const alertStatus = alertMessage ? 
+                                `<p style="color: ${alertColor}; font-weight: bold;">🎯 WILL SPEAK: ${alertMessage}</p>` :
+                                `<p style="color: #95a5a6;">❌ No alert (confidence: ${(d.confidence * 100).toFixed(1)}% too low)</p>`;
+                            
+                            const distanceInfo = d.distance ? 
+                                `<p>📏 Distance: ${d.distance} meters</p>` :
+                                `<p>📏 Distance: Calculating...</p>`;
+                            
+                            return `
+                            <div class="detection-item">
+                                <h3>${d.class_name} (${(d.confidence * 100).toFixed(1)}%)</h3>
+                                <p>📍 Position: ${d.position}</p>
+                                ${distanceInfo}
+                                ${alertStatus}
+                            </div>
+                            `;
+                        }).join('');
+                    }
+                });
+        }
+        
+        function updateStatus() {
+            fetch('/get_status')
+                .then(r => r.json())
+                .then(data => {
+                    document.getElementById('camera-status').textContent = 
+                        `${data.camera_connected ? '🟢' : '🔴'} Camera: ${data.camera_connected ? 'Connected' : 'Disconnected'}`;
+                    document.getElementById('detection-status').textContent = 
+                        `${data.is_running ? '🟢' : '🔴'} Detection: ${data.is_running ? 'Running' : 'Stopped'}`;
+                    document.getElementById('voice-status').textContent = 
+                        `${data.voice_enabled ? '🟢' : '🔴'} Voice: ${data.voice_enabled ? 'Enabled' : 'Disabled'}`;
+                });
+        }
+        
+        // Initial status update
+        updateStatus();
+    </script>
+</body>
+</html>
